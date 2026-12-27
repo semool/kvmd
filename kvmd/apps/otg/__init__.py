@@ -79,11 +79,8 @@ def _unlink(path: str, optional: bool=False) -> None:
     os.unlink(path)
 
 
-def _write(path: str, value: (str | bytes | int), optional: bool=False) -> None:
+def _write(path: str, value: (str | bytes | int)) -> None:
     logger = get_logger()
-    if optional and not os.access(path, os.F_OK):
-        logger.info("WRITE --- [SKIPPED] %s", path)
-        return
     logger.info("WRITE --- %s", path)
     is_bin = isinstance(value, bytes)
     with open(path, ("wb" if is_bin else "w")) as file:
@@ -237,12 +234,15 @@ class _GadgetConfig:
 
         self.__setup_function(func, "Camera", 2, starter, start)  # TODO: Check eps number
 
-    def add_audio(self, starter: list[str], start: bool, speakers: bool, mic: bool) -> None:
+    def add_audio(self, starter: list[str], start: bool, name: str, speakers: bool, mic: bool) -> None:
         assert speakers or mic
         desc: list[str] = []
         func = "uac2.usb0"
         func_path = self.__create_function(func)
+        _write(join(func_path, "function_name"), name)
+        _write(join(func_path, "if_ctrl_name"), name)  # MacOS ignores function_name without this line
         if speakers:
+            # _write(join(func_path, "c_it_name", name)
             _write(join(func_path, "c_chmask"), 0b11)
             _write(join(func_path, "c_srate"), 48000)
             _write(join(func_path, "c_ssize"), 2)
@@ -250,6 +250,7 @@ class _GadgetConfig:
         else:
             _write(join(func_path, "c_chmask"), 0)
         if mic:
+            # _write(join(func_path, "p_ot_name", name)
             _write(join(func_path, "p_chmask"), 0b11)
             _write(join(func_path, "p_srate"), 48000)
             _write(join(func_path, "p_ssize"), 2)
@@ -295,19 +296,19 @@ class _GadgetConfig:
             _symlink(self.__profile_path, join(self.__gadget_path, "os_desc", usb.G_PROFILE_NAME))
         self.__setup_function(func, "Ethernet", 3, starter, start)
 
-    def add_keyboard(self, starter: list[str], start: bool, remote_wakeup: bool) -> None:
-        self.__add_hid("Keyboard", starter, start, remote_wakeup, make_keyboard_hid())
+    def add_keyboard(self, starter: list[str], start: bool, name: str, remote_wakeup: bool) -> None:
+        self.__add_hid("Keyboard", starter, start, name, remote_wakeup, make_keyboard_hid())
 
-    def add_mouse(self, starter: list[str], start: bool, remote_wakeup: bool, absolute: bool, horizontal_wheel: bool) -> None:
+    def add_mouse(self, starter: list[str], start: bool, name: str, remote_wakeup: bool, absolute: bool, horizontal_wheel: bool) -> None:
         desc = ("Absolute" if absolute else "Relative") + " Mouse"
-        self.__add_hid(desc, starter, start, remote_wakeup, make_mouse_hid(absolute, horizontal_wheel))
+        self.__add_hid(desc, starter, start, name, remote_wakeup, make_mouse_hid(absolute, horizontal_wheel))
 
-    def __add_hid(self, desc: str, starter: list[str], start: bool, remote_wakeup: bool, hid: Hid) -> None:
+    def __add_hid(self, desc: str, starter: list[str], start: bool, name: str, remote_wakeup: bool, hid: Hid) -> None:
         func = f"hid.usb{self.__hid_instance}"
         func_path = self.__create_function(func)
-        _write(join(func_path, "no_out_endpoint"), "1", optional=True)
-        if remote_wakeup:
-            _write(join(func_path, "wakeup_on_write"), "1", optional=True)
+        _write(join(func_path, "function_name"), name)
+        _write(join(func_path, "no_out_endpoint"), 1)
+        _write(join(func_path, "wakeup_on_write"), int(remote_wakeup))
         _write(join(func_path, "protocol"), hid.protocol)
         _write(join(func_path, "subclass"), hid.subclass)
         _write(join(func_path, "report_length"), hid.report_length)
@@ -451,14 +452,14 @@ def _cmd_start(config: Section) -> None:  # pylint: disable=too-many-statements,
 
     if config.kvmd.hid.type == "otg":
         logger.info("===== HID-Keyboard =====")
-        gc.add_keyboard(["hid", "keyboard"], cod.hid.keyboard.start, co.remote_wakeup)
+        gc.add_keyboard(["hid", "keyboard"], cod.hid.keyboard.start, cod.hid.keyboard.name, co.remote_wakeup)
         logger.info("===== HID-Mouse =====")
         ckhm = config.kvmd.hid.mouse
-        gc.add_mouse(["hid", "mouse"], cod.hid.mouse.start,
+        gc.add_mouse(["hid", "mouse"], cod.hid.mouse.start, cod.hid.mouse.name,
                      co.remote_wakeup, ckhm.absolute, ckhm.horizontal_wheel)
         if config.kvmd.hid.mouse_alt.device:
             logger.info("===== HID-Mouse-Alt =====")
-            gc.add_mouse(["hid", "mouse_alt"], cod.hid.mouse_alt.start,
+            gc.add_mouse(["hid", "mouse_alt"], cod.hid.mouse_alt.start, cod.hid.mouse_alt.name,
                          co.remote_wakeup, (not ckhm.absolute), ckhm.horizontal_wheel)
 
     def make_inquiry_string(isc: Section) -> str:
@@ -500,7 +501,7 @@ def _cmd_start(config: Section) -> None:  # pylint: disable=too-many-statements,
 
     if cod.audio.enabled and (cod.audio.speakers.enabled or cod.audio.mic.enabled):
         logger.info("===== Audio =====")
-        gc.add_audio(["audio"], cod.audio.start, cod.audio.speakers.enabled, cod.audio.mic.enabled)
+        gc.add_audio(["audio"], cod.audio.start, cod.audio.name, cod.audio.speakers.enabled, cod.audio.mic.enabled)
 
     if cod.camera.enabled:
         logger.info("===== Camera =====")

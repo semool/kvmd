@@ -40,7 +40,7 @@ for _variant in "${_variants[@]}"; do
 	pkgname+=(kvmd-platform-$_platform-$_board)
 done
 pkgbase=kvmd
-pkgver=4.238
+pkgver=4.248
 pkgrel=1
 pkgdesc="The main PiKVM daemon"
 url="https://github.com/pikvm/kvmd"
@@ -53,7 +53,7 @@ depends=(
 	python-aiohttp
 	python-aiofiles
 	python-async-lru
-	python-passlib
+	"python-passlib>=1.9.5-1"
 	python-bcrypt
 	python-pyotp
 	python-qrcode
@@ -67,7 +67,7 @@ depends=(
 	python-dbus
 	python-dbus-next
 	python-pygments
-	"python-pyghmi>=1.6.0-2"
+	"python-pyghmi>=1.6.20"
 	python-pam
 	python-pillow
 	python-xlib
@@ -219,7 +219,7 @@ for _variant in "${_variants[@]}"; do
 		backup=()
 
 		pkgdesc=\"PiKVM platform configs - $_platform for $_board\"
-		depends=(kvmd=\"${epoch:+$epoch:}$pkgver-$pkgrel\" \"pikvm-os-raspberrypi>=0.10\")
+		depends=(kvmd=\"${epoch:+$epoch:}$pkgver-$pkgrel\" \"pikvm-os-raspberrypi>=0.13\")
 
 		if [[ $_base == v0 ]]; then
 			depends=(\"\${depends[@]}\" platformio-core avrdude make patch)
